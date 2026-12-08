@@ -84,19 +84,15 @@ The recorder runs locally, so your machine needs:
 
 ## How it works
 
+You describe the flow; the tool records it on your machine and hands you back an editable
+Script page:
+
 ```
-author storyboard  →  record locally  →  upload  →  seed Script page
-   (your agent          (real Chrome +      (to your      (part → steps →
-    writes the           ffmpeg, on          VideoMule      script lines, ready
-    narration)           your machine)       project)       to edit)
+describe the flow  →  record locally  →  editable Script page
 ```
 
-- **Local only.** The browser, the recording, and ffmpeg all run on your computer. Nothing is
-  recorded in the cloud.
-- **Session auth.** The upload and the seed ride your logged-in VideoMule browser session —
-  no API token, no AWS credentials. The tool stores no secrets.
-- **You own the edit.** The seeded Script page is a first draft; you refine it, then VideoMule's
-  voiceover + render take over.
+The recording happens in a real browser on your computer, the Script page is a first draft you
+refine, and then VideoMule adds the voiceover and renders the final video.
 
 ---
 

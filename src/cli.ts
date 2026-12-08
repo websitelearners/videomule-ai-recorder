@@ -1,5 +1,5 @@
 /**
- * videomule-aidemo-bridge CLI — "record this feature" → editable VideoMule
+ * VideoMule Recorder CLI — "record this feature" → editable VideoMule
  * Script page. A thin wrapper over runPipeline (src/pipeline.ts); the MCP
  * server (src/mcp-server.ts) calls the same function so the two never drift.
  *
@@ -51,7 +51,7 @@ function parseArgs(argv: string[]): Args {
 function printHelp(): void {
   console.log(
     [
-      "videomule-aidemo-bridge",
+      "VideoMule Recorder",
       "",
       "  vm-bridge --url <site> --name <demo> [--headed] [--skip-record] [--force]",
       "",

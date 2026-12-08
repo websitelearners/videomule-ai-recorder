@@ -46,7 +46,7 @@ function cleanEnv(name: string): string | undefined {
 /** Where the persistent Chrome profile (VideoMule login) lives. */
 const USER_DATA_DIR =
   cleanEnv("VIDEOMULE_USER_DATA_DIR") ||
-  path.join(os.homedir(), ".videomule-aidemo-bridge", "chrome-profile");
+  path.join(os.homedir(), ".videomule-recorder", "chrome-profile");
 
 let contextPromise: Promise<BrowserContext> | null = null;
 

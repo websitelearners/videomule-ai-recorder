@@ -1,9 +1,9 @@
 ---
 name: write-demo-narration
 description: >
-  Write real, customer-focused narration into an aidemo storyboard BEFORE the videomule-aidemo-bridge
+  Write real, customer-focused narration into an aidemo storyboard BEFORE VideoMule Recorder
   records it, replacing the `<placeholder>` prompts aidemo's `init` leaves behind. Use this whenever the
-  bridge is about to record a flow (record_and_seed) and the storyboard still has `<...>` narration, or
+  recorder is about to record a flow (record_and_seed) and the storyboard still has `<...>` narration, or
   the seeded VideoMule Script page came out full of `<hook: ...>` / `<narrate ...>` placeholders instead
   of real sentences. The screen recording and the VideoMule voiceover are NOT this skill's job — this
   only writes the TEXT that gets recorded and seeded. Not for rewriting an already-recorded video's audio
@@ -13,7 +13,7 @@ description: >
 # write-demo-narration
 
 `aidemo init --from-url` scaffolds a storyboard whose `scenes[].narration` are **template placeholders**
-like `<hook: what X does, in one sentence>`. The bridge records and seeds whatever is there, so without
+like `<hook: what X does, in one sentence>`. The recorder records and seeds whatever is there, so without
 this step the VideoMule Script page lands full of `<...>` text. This skill fills those placeholders with
 **real narration written for a potential customer**, so the recording and the seeded Script page both read
 like a finished first draft (a proper hook, benefit-led lines, a call to action) that the user then edits
@@ -31,7 +31,7 @@ storyboard (actions + narration) via `author_storyboard`.
 
 ## When to run it
 
-Between the bridge's **author** and **record** steps. Concretely: after `record_and_seed` authors the
+Between the recorder's **author** and **record** steps. Concretely: after `record_and_seed` authors the
 storyboard (or when a demo's `storyboard.json` still has `<...>` narration), write the narration, THEN let
 the recording proceed. Writing it before recording means the real script is baked into both the take and
 the seed.
@@ -58,7 +58,7 @@ The viewer is deciding whether to try the product. Every line answers **"what ca
 why would I care?"** Write for the ear: short sentences, natural contractions, no URLs/slashes/parentheses.
 
 **Step titles (the section heading above each scene's lines)**
-Each scene becomes a step on the Script page with a short TITLE. The bridge auto-derives one from the
+Each scene becomes a step on the Script page with a short TITLE. The recorder auto-derives one from the
 scene id (`s3-what-kind-of-ad` → "What kind of ad") — good enough usually. Set a scene's `title` in your
 edit only when you can do better (a crisp action phrase like "Choose your avatar" or "Pick the quality").
 A title is a **heading, 2–5 words, not a sentence and not a question** — never the first narration line.

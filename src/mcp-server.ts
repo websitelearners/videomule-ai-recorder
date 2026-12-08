@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * videomule-aidemo-bridge — local stdio MCP server.
+ * VideoMule Recorder — local stdio MCP server.
  *
  * Turns a chat prompt like "record this feature" into an editable VideoMule Script
  * page: the user logs into VideoMule ONCE in the browser this server opens, then
@@ -165,8 +165,8 @@ function shapeResult(result: RunResult, steps: string[]) {
 
 function buildServer(): McpServer {
   const server = new McpServer({
-    name: "videomule-aidemo-bridge",
-    version: "0.1.0",
+    name: "videomule-recorder",
+    version: "0.4.6",
   });
 
   server.registerTool(
@@ -574,7 +574,7 @@ async function main(): Promise<void> {
 
   const transport = new StdioServerTransport();
   await buildServer().connect(transport);
-  const dashboard = process.env.VIDEOMULE_DASHBOARD_URL?.trim() || "http://localhost:3000";
+  const dashboard = process.env.VIDEOMULE_DASHBOARD_URL?.trim() || "https://app.videomule.ai";
   log(`ready (dashboard: ${dashboard}) — run \`login\` first`);
 }
 

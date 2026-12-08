@@ -1,7 +1,7 @@
 {
   "name": "videomule-recorder",
   "description": "Record a web flow on your computer with your AI assistant and turn it into an editable VideoMule video script. Your agent authors a storyboard, records the flow in a local Chrome, uploads it to VideoMule via the dashboard's own presigned upload (no AWS credentials on your machine), and seeds the Script page. Authentication is your VideoMule browser session; you log in once in the window the server opens.",
-  "version": "0.4.5",
+  "version": "0.4.6",
   "author": {
     "name": "VideoMule",
     "url": "https://github.com/websitelearners/videomule-ai-recorder"

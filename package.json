@@ -1,8 +1,28 @@
 {
   "name": "@videomule/recorder",
-  "version": "0.4.5",
+  "version": "0.4.6",
   "description": "Record a web flow with aidemo, then seed a VideoMule project's editable Script page from the recording. aidemo is used as-is (its CLI/MCP); VideoMule owns voiceover + render.",
   "type": "module",
+  "author": "VideoMule",
+  "homepage": "https://github.com/websitelearners/videomule-ai-recorder#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/websitelearners/videomule-ai-recorder.git"
+  },
+  "bugs": {
+    "url": "https://github.com/websitelearners/videomule-ai-recorder/issues"
+  },
+  "keywords": [
+    "videomule",
+    "aidemo",
+    "screen-recording",
+    "walkthrough",
+    "demo",
+    "tutorial",
+    "mcp",
+    "playwright",
+    "script"
+  ],
   "publishConfig": {
     "access": "public"
   },
