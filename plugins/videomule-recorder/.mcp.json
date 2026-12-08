@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "videomule": {
+      "command": "npx",
+      "args": ["-y", "@videomule/recorder"],
+      "env": {
+        "MCP_TOOL_TIMEOUT": "1800000"
+      }
+    }
+  }
+}

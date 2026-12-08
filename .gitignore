@@ -1,0 +1,10 @@
+node_modules/
+dist/
+*.log
+.env
+.DS_Store
+# build/publish artifacts
+*.tgz
+*.mcpb
+# aidemo working dirs produced during a bridge run
+demos/

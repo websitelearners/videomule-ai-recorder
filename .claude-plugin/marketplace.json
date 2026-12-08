@@ -1,0 +1,14 @@
+{
+  "name": "videomule",
+  "owner": {
+    "name": "VideoMule",
+    "url": "https://github.com/websitelearners/videomule-ai-recorder"
+  },
+  "plugins": [
+    {
+      "name": "videomule-recorder",
+      "source": "./plugins/videomule-recorder",
+      "description": "Record a web flow on your computer with your AI assistant and turn it into an editable VideoMule video script — no API key, no AWS credentials; you log into VideoMule once in the browser the server opens."
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "name": "@videomule/recorder",
+  "version": "0.4.5",
+  "description": "Record a web flow with aidemo, then seed a VideoMule project's editable Script page from the recording. aidemo is used as-is (its CLI/MCP); VideoMule owns voiceover + render.",
+  "type": "module",
+  "publishConfig": {
+    "access": "public"
+  },
+  "bin": {
+    "recorder": "bin/vm-bridge-mcp.mjs",
+    "videomule-recorder": "bin/vm-bridge-mcp.mjs",
+    "vm-bridge-mcp": "bin/vm-bridge-mcp.mjs",
+    "vm-bridge": "bin/vm-bridge.mjs"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json",
+    "bridge": "tsx src/cli.ts",
+    "mcp": "tsx src/mcp-server.ts",
+    "prepublishOnly": "npm run build",
+    "prepack": "npm run build"
+  },
+  "files": [
+    "dist",
+    "bin",
+    ".claude-plugin",
+    "plugins",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.1",
+    "playwright-core": "^1.48.0",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.8.3"
+  },
+  "license": "MIT"
+}
