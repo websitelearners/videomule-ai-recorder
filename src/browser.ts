@@ -934,6 +934,14 @@ export async function probePageSelectors(opts: {
       }
     }
 
+    // Settle before scanning: revealing a gated panel (e.g. a "My avatars" tab)
+    // often kicks off an async fetch, so the grid is EMPTY for a second or two
+    // after the click. Scanning immediately returns a half-loaded DOM and the
+    // agent wrongly concludes the item is missing. Wait for network to go idle,
+    // plus a short grace, so lazy-loaded content is present when we scan.
+    await page.waitForLoadState("networkidle", { timeout: 8_000 }).catch(() => undefined);
+    await page.waitForTimeout(1200);
+
     // Scan the (now possibly unlocked) DOM for interactive elements + headings.
     // The evaluate callback runs in the browser; `d`/`w` are document/window as
     // `any` so the Node-only tsconfig doesn't need DOM lib types.
