@@ -504,23 +504,36 @@ async function fillLoginForm(
   if (!(await emailInput.isVisible().catch(() => false))) {
     await gotoLoginPage(page, url, EMAIL_SELECTOR);
   }
-  await emailInput.click({ timeout: 10_000 });
-  await emailInput.type(email, { delay: 20 });
+  // fill() (not type()) sets the value AND dispatches the input/change events
+  // JS-driven forms listen for, so client-side validation sees the value.
+  await emailInput.fill(email, { timeout: 10_000 });
 
   const passwordInput = page
     .locator('input[type="password"], input[autocomplete="current-password"]')
     .first();
   // If the password field isn't present yet, this is likely a multi-step/SSO
   // form — bail to manual login rather than guessing.
-  await passwordInput.click({ timeout: 10_000 });
-  await passwordInput.type(password, { delay: 20 });
+  await passwordInput.fill(password, { timeout: 10_000 });
 
-  await Promise.all([
-    page
-      .waitForNavigation({ waitUntil: "domcontentloaded", timeout: 30_000 })
-      .catch(() => undefined),
-    passwordInput.press("Enter"),
-  ]);
+  // Submit by CLICKING the submit button — pressing Enter is a no-op on forms
+  // whose inputs aren't a native <form> wired for Enter (a common SPA pattern).
+  // Fall back to Enter only if no submit button is found.
+  const submitButton = page
+    .locator(
+      'button[type="submit"], input[type="submit"], ' +
+        'button:has-text("Sign in"), button:has-text("Sign In"), ' +
+        'button:has-text("Log in"), button:has-text("Login"), ' +
+        'button:has-text("Continue")'
+    )
+    .first();
+  const navAway = page
+    .waitForURL((u) => !AUTH_ROUTE.test(u.toString()), { timeout: 30_000 })
+    .catch(() => undefined);
+  if (await submitButton.isVisible().catch(() => false)) {
+    await Promise.all([navAway, submitButton.click({ timeout: 10_000 }).catch(() => undefined)]);
+  } else {
+    await Promise.all([navAway, passwordInput.press("Enter").catch(() => undefined)]);
+  }
   await page.waitForTimeout(1500);
 
   // Did the submit actually take us off the login? If a login form or an
