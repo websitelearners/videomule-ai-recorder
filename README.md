@@ -28,19 +28,26 @@ it opens; there are no API keys and no AWS credentials on your side.
 
 Restart Claude Code, then ask: *"Log me into VideoMule."*
 
-### Any MCP agent — Claude Code, ChatGPT Desktop, or Codex (via npm)
+> **Claude only.** The plugin-marketplace install is a Claude feature. In **Codex / ChatGPT
+> Desktop**, adding this repo as a plugin loads only the narration *skill*, not the recorder
+> tools — Codex plugins don't launch a bundled MCP server. For Codex, register the MCP server
+> directly instead (next section).
+
+### Codex / ChatGPT Desktop / any MCP agent — register the MCP server (via npm)
 
 The recorder is published to npm as [`@videomule/recorder`](https://www.npmjs.com/package/@videomule/recorder).
+**This is the correct path for Codex and ChatGPT Desktop** — it registers the recorder's tools,
+which the marketplace plugin does not.
 
-**Claude Code / Codex CLI:**
+**Codex / Claude Code CLI:**
 
 ```bash
-claude mcp add videomule -- npx -y @videomule/recorder@latest
-# or
 codex mcp add videomule -- npx -y @videomule/recorder@latest
+# or
+claude mcp add videomule -- npx -y @videomule/recorder@latest
 ```
 
-**ChatGPT Desktop / Codex** — add a STDIO server to `~/.codex/config.toml`:
+**ChatGPT Desktop / Codex** — or add a STDIO server to `~/.codex/config.toml`:
 
 ```toml
 [mcp_servers.videomule]
@@ -49,7 +56,9 @@ args = ["-y", "@videomule/recorder@latest"]
 startup_timeout_sec = 120
 ```
 
-Restart the app, then ask your assistant to *"Log me into VideoMule."*
+Restart the app, then ask your assistant to *"Log me into VideoMule."* If you also added this
+repo as a Codex marketplace plugin, remove or disable that plugin so it doesn't shadow the MCP
+server (the plugin only provides the skill).
 
 > **Note:** VideoMule Recorder runs on your machine because it drives your real browser and
 > records your screen. The *web* versions of Claude and ChatGPT run in the cloud and cannot
