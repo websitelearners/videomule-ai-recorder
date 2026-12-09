@@ -111,11 +111,13 @@ you've authored so far, then returns the now-unlocked selectors. Build the flow 
 4. Author the next click; probe again with both actions; repeat until you've reached the last step before
    Generate.
 
-If the `TARGET_SITE_EMAIL`/`TARGET_SITE_PASSWORD` env vars are configured, OMIT `email`/`password`
-entirely — the recorder logs in by itself and you never handle credentials. Only pass them explicitly
-when no stored credentials exist AND the user supplied them for this run. Each probe returns `elements`
-(role/name/selector) + `headings` + `notes` (an action that couldn't complete). Author `click`/`type`
-actions only against selectors a probe actually returned.
+**Credentials: never collect a password in chat.** Call probes with NO `email`/`password` — the
+recorder reuses a stored session or env credentials automatically. If the site is gated and the
+probe comes back showing the login page, call **`target_login { url }`**: a browser window opens,
+the USER signs in themselves, and the session persists for every later probe and recording. Call
+`target_login` again to confirm `loggedIn: true`, then probe with no credentials. Each probe
+returns `elements` (role/name/selector) + `headings` + `notes` (an action that couldn't complete).
+Author `click`/`type` actions only against selectors a probe actually returned.
 
 - Replace a candidate `hover` with the real `click` on the element the scene is about (e.g.
   `{ "op": "click", "target": "button:has-text(\"Choose avatar\")" }`), then an `assert` that the state

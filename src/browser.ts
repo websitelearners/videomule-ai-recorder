@@ -48,7 +48,17 @@ const USER_DATA_DIR =
   cleanEnv("VIDEOMULE_USER_DATA_DIR") ||
   path.join(os.homedir(), ".videomule-recorder", "chrome-profile");
 
+/**
+ * Where the persistent TARGET-site profile lives (demo-site logins via the
+ * target_login tool). Separate from the VideoMule profile so the two sessions
+ * can never collide. Holds browser sessions only — never credentials.
+ */
+const TARGET_USER_DATA_DIR =
+  cleanEnv("VIDEOMULE_TARGET_USER_DATA_DIR") ||
+  path.join(os.homedir(), ".videomule-recorder", "target-profile");
+
 let contextPromise: Promise<BrowserContext> | null = null;
+let targetContextPromise: Promise<BrowserContext> | null = null;
 
 const LAUNCH_ARGS = [
   "--no-first-run",
@@ -195,25 +205,33 @@ function basicAuthCredentials(): { username: string; password: string } | undefi
   return username && password ? { username, password } : undefined;
 }
 
+/** Launch a persistent Chrome on `dir` with the shared hardening (locks, flags, args). */
+async function launchProfileContext(
+  dir: string,
+  opts: { headless?: boolean } = {}
+): Promise<BrowserContext> {
+  const channel = resolveChannel();
+  clearStaleProfileLock(dir);
+  clearCrashedExitFlags(dir);
+  log(
+    `launching persistent Chrome (profile: ${dir}` +
+      (channel ? `, channel: ${channel}` : "") +
+      ")"
+  );
+  return chromium.launchPersistentContext(dir, {
+    headless: opts.headless ?? false,
+    viewport: null,
+    channel,
+    httpCredentials: basicAuthCredentials(),
+    args: LAUNCH_ARGS,
+  });
+}
+
 /** Get (or lazily create) the shared persistent context holding the VideoMule session. */
 export async function getContext(): Promise<BrowserContext> {
   if (!contextPromise) {
     const pending = (async () => {
-      const channel = resolveChannel();
-      clearStaleProfileLock();
-      clearCrashedExitFlags();
-      log(
-        `launching persistent Chrome (profile: ${USER_DATA_DIR}` +
-          (channel ? `, channel: ${channel}` : "") +
-          ")"
-      );
-      const ctx = await chromium.launchPersistentContext(USER_DATA_DIR, {
-        headless: false,
-        viewport: null,
-        channel,
-        httpCredentials: basicAuthCredentials(),
-        args: LAUNCH_ARGS,
-      });
+      const ctx = await launchProfileContext(USER_DATA_DIR);
       ctx.on("close", () => {
         contextPromise = null;
       });
@@ -225,6 +243,28 @@ export async function getContext(): Promise<BrowserContext> {
     contextPromise = pending;
   }
   return contextPromise;
+}
+
+/**
+ * Get (or lazily create) the persistent context holding TARGET-site sessions
+ * (the window target_login opens). Stays open across tool calls — the user can
+ * finish signing in after the call returns, exactly like the VideoMule login.
+ */
+async function getTargetContext(): Promise<BrowserContext> {
+  if (!targetContextPromise) {
+    const pending = (async () => {
+      const ctx = await launchProfileContext(TARGET_USER_DATA_DIR);
+      ctx.on("close", () => {
+        targetContextPromise = null;
+      });
+      return ctx;
+    })();
+    pending.catch(() => {
+      if (targetContextPromise === pending) targetContextPromise = null;
+    });
+    targetContextPromise = pending;
+  }
+  return targetContextPromise;
 }
 
 async function getPage(): Promise<Page> {
@@ -439,6 +479,51 @@ async function gotoLoginPage(
   }
 }
 
+/** Generic selectors for the email/username field of a login form. */
+const EMAIL_SELECTOR =
+  'input[type="email"], input[name="email"], input[name="username"], ' +
+  'input[name*="email" i], input[name*="user" i], input[autocomplete="username"]';
+
+/**
+ * Drive a generic email+password+submit login form on `page`. Finds the form
+ * (following a "Sign in" link / conventional /login path if needed), types the
+ * credentials, submits, and waits for the navigation to settle. Throws when the
+ * form can't be driven (multi-step, SSO, 2FA) so callers can fall back to a
+ * manual login. Credentials are never logged.
+ */
+async function fillLoginForm(
+  page: Page,
+  url: string,
+  email: string,
+  password: string
+): Promise<void> {
+  // The given URL is often a marketing homepage with no login form. If no
+  // email field is visible, follow a "Sign in"/"Log in" link (or try a
+  // conventional /login path) before giving up as multi-step/SSO.
+  const emailInput = page.locator(EMAIL_SELECTOR).first();
+  if (!(await emailInput.isVisible().catch(() => false))) {
+    await gotoLoginPage(page, url, EMAIL_SELECTOR);
+  }
+  await emailInput.click({ timeout: 10_000 });
+  await emailInput.type(email, { delay: 20 });
+
+  const passwordInput = page
+    .locator('input[type="password"], input[autocomplete="current-password"]')
+    .first();
+  // If the password field isn't present yet, this is likely a multi-step/SSO
+  // form — bail to manual login rather than guessing.
+  await passwordInput.click({ timeout: 10_000 });
+  await passwordInput.type(password, { delay: 20 });
+
+  await Promise.all([
+    page
+      .waitForNavigation({ waitUntil: "domcontentloaded", timeout: 30_000 })
+      .catch(() => undefined),
+    passwordInput.press("Enter"),
+  ]);
+  await page.waitForTimeout(1500);
+}
+
 export async function targetLogin(opts: {
   url: string;
   email: string;
@@ -456,36 +541,8 @@ export async function targetLogin(opts: {
     log(`opening target site for login: ${opts.url}`);
     await page.goto(opts.url, { waitUntil: "domcontentloaded" });
 
-    const emailSelector =
-      'input[type="email"], input[name="email"], input[name="username"], ' +
-      'input[name*="email" i], input[name*="user" i], input[autocomplete="username"]';
-
     try {
-      // The given URL is often a marketing homepage with no login form. If no
-      // email field is visible, follow a "Sign in"/"Log in" link (or try a
-      // conventional /login path) before giving up as multi-step/SSO.
-      const emailInput = page.locator(emailSelector).first();
-      if (!(await emailInput.isVisible().catch(() => false))) {
-        await gotoLoginPage(page, opts.url, emailSelector);
-      }
-      await emailInput.click({ timeout: 10_000 });
-      await emailInput.type(opts.email, { delay: 20 });
-
-      const passwordInput = page
-        .locator('input[type="password"], input[autocomplete="current-password"]')
-        .first();
-      // If the password field isn't present yet, this is likely a multi-step/SSO
-      // form — bail to manual login rather than guessing.
-      await passwordInput.click({ timeout: 10_000 });
-      await passwordInput.type(opts.password, { delay: 20 });
-
-      await Promise.all([
-        page
-          .waitForNavigation({ waitUntil: "domcontentloaded", timeout: 30_000 })
-          .catch(() => undefined),
-        passwordInput.press("Enter"),
-      ]);
-      await page.waitForTimeout(1500);
+      await fillLoginForm(page, opts.url, opts.email, opts.password);
     } catch (err) {
       await browser.close();
       return {
@@ -513,6 +570,88 @@ export async function targetLogin(opts: {
       message: `target login failed: ${(err as Error).message}`,
     };
   }
+}
+
+/**
+ * Open the TARGET site in the persistent target profile so the USER signs in
+ * once, themselves — no credentials pass through the agent or get stored. The
+ * window stays open after this returns (the context is a cached singleton), so
+ * the user can finish signing in at their own pace; call again to confirm.
+ * If TARGET_SITE_EMAIL/PASSWORD env creds exist, tries an automated fill first.
+ */
+export async function openTargetLogin(opts: {
+  url: string;
+  waitSeconds?: number;
+}): Promise<LoginResult> {
+  const ctx = await getTargetContext();
+  const existing = ctx.pages()[0];
+  const page = existing && !existing.isClosed() ? existing : await ctx.newPage();
+  await page.goto(opts.url, { waitUntil: "domcontentloaded" });
+
+  const needsLogin = async (): Promise<boolean> => {
+    const emailVisible = await page
+      .locator(EMAIL_SELECTOR)
+      .first()
+      .isVisible()
+      .catch(() => false);
+    const pwVisible = await page
+      .locator('input[type="password"]')
+      .first()
+      .isVisible()
+      .catch(() => false);
+    return emailVisible || pwVisible || AUTH_ROUTE.test(page.url());
+  };
+
+  // Optional automation: stored env credentials fill the form so even the
+  // one-time sign-in needs no typing. Failure falls through to manual.
+  const envEmail = cleanEnv("TARGET_SITE_EMAIL");
+  const envPassword = cleanEnv("TARGET_SITE_PASSWORD");
+  if ((await needsLogin()) && envEmail && envPassword) {
+    try {
+      await fillLoginForm(page, opts.url, envEmail, envPassword);
+    } catch (err) {
+      log(`automated target login failed, falling back to manual: ${(err as Error).message}`);
+    }
+  }
+
+  // Poll briefly (if asked) for a manual sign-in to complete.
+  const deadline = Date.now() + (opts.waitSeconds ?? 0) * 1000;
+  while (Date.now() < deadline && (await needsLogin())) {
+    await page.waitForTimeout(2000);
+  }
+
+  const loggedIn = !(await needsLogin());
+  return {
+    loggedIn,
+    currentUrl: page.url(),
+    message: loggedIn
+      ? "Target-site session is active and persists in the recorder's profile. " +
+        "probe_selectors and record_and_seed will reuse it automatically — no credentials needed."
+      : "Not signed in yet. Ask the user to sign in to the target site in the Chrome window " +
+        "that just opened (it stays open). Then call target_login again to confirm.",
+  };
+}
+
+/**
+ * Export the persistent target-profile session as a storageState JSON so probes
+ * and recordings run as the signed-in user. Uses the live context when open;
+ * otherwise, if the profile exists on disk, launches it headless just long
+ * enough to export. Returns false when no target session has ever been created.
+ */
+export async function exportTargetState(statePath: string): Promise<boolean> {
+  if (targetContextPromise) {
+    const ctx = await targetContextPromise;
+    await ctx.storageState({ path: statePath });
+    return true;
+  }
+  if (!existsSync(TARGET_USER_DATA_DIR)) return false;
+  const ctx = await launchProfileContext(TARGET_USER_DATA_DIR, { headless: true });
+  try {
+    await ctx.storageState({ path: statePath });
+  } finally {
+    await ctx.close().catch(() => undefined);
+  }
+  return true;
 }
 
 /** A simple action to perform while probing (a subset of aidemo's action ops). */
@@ -575,6 +714,14 @@ export async function probePageSelectors(opts: {
       });
       if (tl.loggedIn) storageState = tmp;
       else notes.push(`login not completed: ${tl.message}`);
+    } else if (!storageState) {
+      // No creds — reuse the session the user established via target_login.
+      const tmp = `${process.env.TMPDIR ?? "/tmp"}/vm-probe-storage-${Date.now()}.json`;
+      try {
+        if (await exportTargetState(tmp)) storageState = tmp;
+      } catch (err) {
+        notes.push(`saved target session unavailable: ${(err as Error).message}`);
+      }
     }
 
     const context = await browser.newContext({
@@ -690,5 +837,18 @@ export async function closeContext(): Promise<void> {
     log(`error closing context: ${(err as Error).message}`);
   } finally {
     contextPromise = null;
+  }
+}
+
+/** Close the target-site context (shutdown). Safe when nothing is open. */
+export async function closeTargetContext(): Promise<void> {
+  if (!targetContextPromise) return;
+  try {
+    const ctx = await targetContextPromise;
+    await ctx.close();
+  } catch (err) {
+    log(`error closing target context: ${(err as Error).message}`);
+  } finally {
+    targetContextPromise = null;
   }
 }

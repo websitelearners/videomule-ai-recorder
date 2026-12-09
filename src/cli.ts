@@ -12,7 +12,7 @@
 
 import { loadConfig } from "./config.js";
 import { runPipeline } from "./pipeline.js";
-import { ensureLoggedIn, closeContext } from "./browser.js";
+import { ensureLoggedIn, closeContext, closeTargetContext } from "./browser.js";
 
 interface Args {
   url?: string;
@@ -114,4 +114,4 @@ main()
     console.error(`\n✗ ${err instanceof Error ? err.message : String(err)}`);
     process.exitCode = 1;
   })
-  .finally(() => closeContext());
+  .finally(() => closeContext().then(() => closeTargetContext()));

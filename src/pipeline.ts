@@ -32,7 +32,7 @@ import { readAidemoOutputs, buildSeedRequest } from "./mapper.js";
 import { probeVideo } from "./video.js";
 import { uploadVideo } from "./s3.js";
 import { seedProject } from "./seed-client.js";
-import { authedRequest, discoverOrgSlug, targetLogin } from "./browser.js";
+import { authedRequest, discoverOrgSlug, targetLogin, exportTargetState } from "./browser.js";
 import { join } from "node:path";
 import type { SeedResponse } from "./types.js";
 
@@ -158,6 +158,18 @@ export async function runPipeline(
         );
       }
       log("  → captured target session");
+    } else {
+      // No creds — reuse the session the user established via target_login
+      // (one-time manual sign-in persisted in the recorder's target profile).
+      const saved = join(paths.demoDir, "target-storage-state.json");
+      try {
+        if (await exportTargetState(saved)) {
+          storageState = saved;
+          log("  → seeding saved target-site session (from target_login)");
+        }
+      } catch (err) {
+        log(`  (saved target session unavailable: ${(err as Error).message})`);
+      }
     }
 
     log("[2/5] Recording the flow in Chrome");

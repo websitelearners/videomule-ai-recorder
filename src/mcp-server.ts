@@ -29,7 +29,9 @@ import { loadConfig } from "./config.js";
 import { runPipeline, type RunResult } from "./pipeline.js";
 import {
   ensureLoggedIn,
+  openTargetLogin,
   closeContext,
+  closeTargetContext,
   probePageSelectors,
   type ProbeAction,
 } from "./browser.js";
@@ -167,7 +169,7 @@ function shapeResult(result: RunResult, steps: string[]) {
 function buildServer(): McpServer {
   const server = new McpServer({
     name: "videomule-recorder",
-    version: "0.4.9",
+    version: "0.4.10",
   });
 
   server.registerTool(
@@ -225,6 +227,53 @@ function buildServer(): McpServer {
         return ok(result);
       } catch (err) {
         return fail(`login failed: ${(err as Error).message}`);
+      }
+    }
+  );
+
+  server.registerTool(
+    "target_login",
+    {
+      title: "Sign into the demo target site",
+      annotations: {
+        title: "Sign into the demo target site",
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: true,
+      },
+      description:
+        "For a GATED demo target site (not VideoMule): opens the site in the recorder's " +
+        "persistent browser so the USER signs in once, THEMSELVES. The session persists in the " +
+        "recorder's profile and probe_selectors / record_and_seed reuse it automatically with " +
+        "NO credentials. NEVER ask the user for the site's password and never pass one " +
+        "yourself — just call this, tell the user to sign in in the window that opens (it " +
+        "stays open), and call target_login again to confirm loggedIn before probing. " +
+        "A later run returns loggedIn:true immediately. If TARGET_SITE_EMAIL/PASSWORD env " +
+        "credentials are configured, the sign-in is automated and no user action is needed.",
+      inputSchema: {
+        url: z
+          .string()
+          .url()
+          .describe("The target site to sign into (the app's entry/builder URL or its login page)."),
+        waitSeconds: z
+          .number()
+          .int()
+          .min(0)
+          .max(600)
+          .optional()
+          .describe(
+            "Seconds to poll for the manual sign-in to complete before returning (default 0 — " +
+              "return immediately; the window stays open and a later call re-checks)."
+          ),
+      },
+    },
+    async ({ url, waitSeconds }) => {
+      try {
+        const result = await openTargetLogin({ url, waitSeconds });
+        return ok(result);
+      } catch (err) {
+        return fail(`target_login failed: ${(err as Error).message}`);
       }
     }
   );
@@ -406,15 +455,15 @@ function buildServer(): McpServer {
           .string()
           .optional()
           .describe(
-            "Target-site login email (for a gated app). OMIT when the TARGET_SITE_EMAIL env var " +
-              "is configured — the recorder uses it automatically, so you never handle credentials."
+            "Target-site login email. NORMALLY OMIT: the recorder reuses the target_login " +
+              "session or the TARGET_SITE_EMAIL env credentials automatically. For a gated " +
+              "site with neither, run target_login first — do NOT collect a password in chat."
           ),
         password: z
           .string()
           .optional()
           .describe(
-            "Target-site login password. OMIT when TARGET_SITE_PASSWORD is configured — the " +
-              "recorder logs in with the stored credentials itself. Never logged."
+            "Target-site login password. NORMALLY OMIT — see email. Never logged."
           ),
         maxElements: z.number().int().min(1).max(200).optional().describe("Max elements to return (default 80)."),
         headed: z.boolean().optional().describe("Show Chrome while probing (default headless)."),
@@ -492,17 +541,16 @@ function buildServer(): McpServer {
           .string()
           .optional()
           .describe(
-            "Email/username for a GATED target site — the recorder logs in with these and " +
-              "records as that user. OMIT when TARGET_SITE_EMAIL is configured (the recorder " +
-              "uses it automatically, so you never handle credentials). Omit for public pages. " +
-              "Only works for a simple email+password+submit form (not SSO/2FA)."
+            "Email/username for a GATED target site. NORMALLY OMIT: the recorder reuses the " +
+              "target_login session or the TARGET_SITE_EMAIL env credentials automatically and " +
+              "records as that user. For a gated site with neither, run target_login first — " +
+              "do NOT collect a password in chat. Omit for public pages."
           ),
         targetPassword: z
           .string()
           .optional()
           .describe(
-            "Password for the target site. OMIT when TARGET_SITE_PASSWORD is configured — the " +
-              "recorder logs in with the stored credentials itself. Never logged."
+            "Password for the target site. NORMALLY OMIT — see targetEmail. Never logged."
           ),
         authoredNarration: z
           .boolean()
@@ -614,6 +662,7 @@ function buildServer(): McpServer {
 
 async function shutdown(): Promise<void> {
   await closeContext().catch(() => undefined);
+  await closeTargetContext().catch(() => undefined);
 }
 
 async function main(): Promise<void> {
