@@ -35,9 +35,9 @@ The recorder is published to npm as [`@videomule/recorder`](https://www.npmjs.co
 **Claude Code / Codex CLI:**
 
 ```bash
-claude mcp add videomule -- npx -y @videomule/recorder
+claude mcp add videomule -- npx -y @videomule/recorder@latest
 # or
-codex mcp add videomule -- npx -y @videomule/recorder
+codex mcp add videomule -- npx -y @videomule/recorder@latest
 ```
 
 **ChatGPT Desktop / Codex** — add a STDIO server to `~/.codex/config.toml`:
@@ -45,7 +45,7 @@ codex mcp add videomule -- npx -y @videomule/recorder
 ```toml
 [mcp_servers.videomule]
 command = "npx"
-args = ["-y", "@videomule/recorder"]
+args = ["-y", "@videomule/recorder@latest"]
 startup_timeout_sec = 120
 ```
 
