@@ -105,13 +105,15 @@ login), the deeper selectors are not in the catalog yet. **Never reach for claud
 tool to find them.** Instead call **`probe_selectors`** — it opens the app logged in, performs the actions
 you've authored so far, then returns the now-unlocked selectors. Build the flow step by step:
 
-1. `probe_selectors { url, email, password }` (no actions) → the first-page selectors.
+1. `probe_selectors { url }` (no actions) → the first-page selectors.
 2. Author the first click (e.g. "Choose avatar").
-3. `probe_selectors { url, email, password, actions: [that click] }` → the avatar options now revealed.
+3. `probe_selectors { url, actions: [that click] }` → the avatar options now revealed.
 4. Author the next click; probe again with both actions; repeat until you've reached the last step before
    Generate.
 
-Pass the same target-site `email`/`password` you'll record with. Each probe returns `elements`
+If the `TARGET_SITE_EMAIL`/`TARGET_SITE_PASSWORD` env vars are configured, OMIT `email`/`password`
+entirely — the recorder logs in by itself and you never handle credentials. Only pass them explicitly
+when no stored credentials exist AND the user supplied them for this run. Each probe returns `elements`
 (role/name/selector) + `headings` + `notes` (an action that couldn't complete). Author `click`/`type`
 actions only against selectors a probe actually returned.
 

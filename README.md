@@ -122,6 +122,7 @@ Set these as environment variables (the plugin install dialog can collect them t
 | `AIDEMO_DIR` | *(auto)* | Optional — path to your own aidemo checkout. Unset means the recorder auto-installs a pinned aidemo into `~/.videomule-recorder/aidemo` on first run. |
 | `VIDEOMULE_ORG_SLUG` | *(auto)* | Optional — force a specific org if you belong to several. Normally detected from your login. |
 | `VIDEOMULE_LOGIN_EMAIL` / `VIDEOMULE_LOGIN_PASSWORD` | *(unset)* | Optional — automate the one-time sign-in. Otherwise a browser opens for you to log in. |
+| `TARGET_SITE_EMAIL` / `TARGET_SITE_PASSWORD` | *(unset)* | Optional — login for a **gated demo target site**. Set these once and the recorder signs in by itself; your assistant never needs to see or type the password. |
 
 ---
 

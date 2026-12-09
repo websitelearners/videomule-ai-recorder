@@ -167,7 +167,7 @@ function shapeResult(result: RunResult, steps: string[]) {
 function buildServer(): McpServer {
   const server = new McpServer({
     name: "videomule-recorder",
-    version: "0.4.8",
+    version: "0.4.9",
   });
 
   server.registerTool(
@@ -402,19 +402,32 @@ function buildServer(): McpServer {
           )
           .optional()
           .describe("Actions to perform before scanning, in order — the clicks that unlock the next step."),
-        email: z.string().optional().describe("Target-site login email (for a gated app)."),
-        password: z.string().optional().describe("Target-site login password."),
+        email: z
+          .string()
+          .optional()
+          .describe(
+            "Target-site login email (for a gated app). OMIT when the TARGET_SITE_EMAIL env var " +
+              "is configured — the recorder uses it automatically, so you never handle credentials."
+          ),
+        password: z
+          .string()
+          .optional()
+          .describe(
+            "Target-site login password. OMIT when TARGET_SITE_PASSWORD is configured — the " +
+              "recorder logs in with the stored credentials itself. Never logged."
+          ),
         maxElements: z.number().int().min(1).max(200).optional().describe("Max elements to return (default 80)."),
         headed: z.boolean().optional().describe("Show Chrome while probing (default headless)."),
       },
     },
     async ({ url, actions, email, password, maxElements, headed }) => {
       try {
+        const config = loadConfig();
         const result = await probePageSelectors({
           url,
           actions: actions as ProbeAction[] | undefined,
-          email,
-          password,
+          email: email ?? config.targetEmail,
+          password: password ?? config.targetPassword,
           maxElements,
           headed,
         });
@@ -479,14 +492,18 @@ function buildServer(): McpServer {
           .string()
           .optional()
           .describe(
-            "Email/username for a GATED target site — the bridge logs in with these and " +
-              "records as that user. Omit for public pages. Only works for a simple " +
-              "email+password+submit form (not SSO/2FA)."
+            "Email/username for a GATED target site — the recorder logs in with these and " +
+              "records as that user. OMIT when TARGET_SITE_EMAIL is configured (the recorder " +
+              "uses it automatically, so you never handle credentials). Omit for public pages. " +
+              "Only works for a simple email+password+submit form (not SSO/2FA)."
           ),
         targetPassword: z
           .string()
           .optional()
-          .describe("Password for the target site (required if targetEmail is given). Never logged."),
+          .describe(
+            "Password for the target site. OMIT when TARGET_SITE_PASSWORD is configured — the " +
+              "recorder logs in with the stored credentials itself. Never logged."
+          ),
         authoredNarration: z
           .boolean()
           .optional()
@@ -523,8 +540,8 @@ function buildServer(): McpServer {
           name,
           headed,
           force,
-          targetEmail,
-          targetPassword,
+          targetEmail: targetEmail ?? config.targetEmail,
+          targetPassword: targetPassword ?? config.targetPassword,
           authorNarration: authoredNarration,
           allowPlaceholder,
           onStep: (m) => {

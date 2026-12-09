@@ -19,6 +19,14 @@ export interface BridgeConfig {
    * to force a specific org (e.g. a multi-org user who wants a non-default one).
    */
   orgSlug?: string;
+  /**
+   * Optional default credentials for a GATED demo-target site (TARGET_SITE_EMAIL /
+   * TARGET_SITE_PASSWORD). When set, probe_selectors and record_and_seed use them
+   * automatically whenever the caller omits credentials — so the agent never has
+   * to handle a password in chat. Never logged.
+   */
+  targetEmail?: string;
+  targetPassword?: string;
 }
 
 /**
@@ -62,5 +70,9 @@ export function loadConfig(): BridgeConfig {
     videomuleBaseUrl:
       cleanEnv("VIDEOMULE_DASHBOARD_URL") || "https://app.videomule.ai",
     orgSlug: firstEnv("VIDEOMULE_ORG_SLUG"),
+    // Default target-site login for gated demos — lets the user set credentials
+    // ONCE at install time so they never pass through the chat/agent.
+    targetEmail: cleanEnv("TARGET_SITE_EMAIL"),
+    targetPassword: cleanEnv("TARGET_SITE_PASSWORD"),
   };
 }
