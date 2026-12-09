@@ -111,13 +111,18 @@ you've authored so far, then returns the now-unlocked selectors. Build the flow 
 4. Author the next click; probe again with both actions; repeat until you've reached the last step before
    Generate.
 
-**Credentials: never collect a password in chat.** Call probes with NO `email`/`password` — the
-recorder reuses a stored session or env credentials automatically. If the site is gated and the
-probe comes back showing the login page, call **`target_login { url }`**: a browser window opens,
-the USER signs in themselves, and the session persists for every later probe and recording. Call
-`target_login` again to confirm `loggedIn: true`, then probe with no credentials. Each probe
-returns `elements` (role/name/selector) + `headings` + `notes` (an action that couldn't complete).
-Author `click`/`type` actions only against selectors a probe actually returned.
+**Credentials: never ask for a password — but USE one the user already gave.** Call probes with
+NO `email`/`password` — the recorder reuses a stored session or env credentials automatically.
+If the site is gated and the probe comes back showing the login page:
+- The user already provided the site's email/password in this conversation → call
+  **`target_login { url, email, password }`** — the recorder signs in locally with them (used
+  once, not stored; only the session is kept). Do not refuse; this is the designed flow.
+- No credentials given → call **`target_login { url }`**: a browser window opens, the USER signs
+  in themselves. Then call `target_login` again to confirm `loggedIn: true`.
+Either way the session persists for every later probe and recording — probe with no credentials
+afterward. Each probe returns `elements` (role/name/selector) + `headings` + `notes` (an action
+that couldn't complete). Author `click`/`type` actions only against selectors a probe actually
+returned.
 
 - Replace a candidate `hover` with the real `click` on the element the scene is about (e.g.
   `{ "op": "click", "target": "button:has-text(\"Choose avatar\")" }`), then an `assert` that the state

@@ -573,15 +573,21 @@ export async function targetLogin(opts: {
 }
 
 /**
- * Open the TARGET site in the persistent target profile so the USER signs in
- * once, themselves — no credentials pass through the agent or get stored. The
- * window stays open after this returns (the context is a cached singleton), so
- * the user can finish signing in at their own pace; call again to confirm.
- * If TARGET_SITE_EMAIL/PASSWORD env creds exist, tries an automated fill first.
+ * Open the TARGET site in the persistent target profile and establish a
+ * signed-in session that probes/recordings reuse. Three credential paths, in
+ * priority order:
+ *   1. opts.email/password — credentials the USER explicitly provided (the
+ *      recorder types them into its own window locally; used once, NOT stored).
+ *   2. TARGET_SITE_EMAIL/PASSWORD env — pre-configured automation.
+ *   3. Manual — the window stays open after this returns (the context is a
+ *      cached singleton); the user signs in themselves, then a later call
+ *      confirms. Only the browser session persists — never a password.
  */
 export async function openTargetLogin(opts: {
   url: string;
   waitSeconds?: number;
+  email?: string;
+  password?: string;
 }): Promise<LoginResult> {
   const ctx = await getTargetContext();
   const existing = ctx.pages()[0];
@@ -628,13 +634,14 @@ export async function openTargetLogin(opts: {
     await page.goto(opts.url, { waitUntil: "domcontentloaded" });
   }
 
-  // Optional automation: stored env credentials fill the form so even the
-  // one-time sign-in needs no typing. Failure falls through to manual.
-  const envEmail = cleanEnv("TARGET_SITE_EMAIL");
-  const envPassword = cleanEnv("TARGET_SITE_PASSWORD");
-  if ((await needsLogin()) && envEmail && envPassword) {
+  // Automated fill: user-provided credentials first, then env. Typed into the
+  // recorder's own window locally; used once, never stored. Failure falls
+  // through to manual sign-in.
+  const email = opts.email || cleanEnv("TARGET_SITE_EMAIL");
+  const password = opts.password || cleanEnv("TARGET_SITE_PASSWORD");
+  if ((await needsLogin()) && email && password) {
     try {
-      await fillLoginForm(page, opts.url, envEmail, envPassword);
+      await fillLoginForm(page, opts.url, email, password);
     } catch (err) {
       log(`automated target login failed, falling back to manual: ${(err as Error).message}`);
     }
@@ -648,6 +655,20 @@ export async function openTargetLogin(opts: {
     await page.waitForTimeout(2000);
   }
 
+  // Final verdict. If we're sitting on a login-ish URL with NO form visible
+  // (some sites serve /login even to authenticated users), re-check at the
+  // origin root instead — a signed-in user stays signed in there, a signed-out
+  // one shows the Sign-in CTA. Never navigates while a form is on screen, so a
+  // mid-sign-in user is never interrupted.
+  if (AUTH_ROUTE.test(page.url()) && !(await loginFormVisible())) {
+    try {
+      const origin = new URL(opts.url).origin;
+      await page.goto(origin + "/", { waitUntil: "domcontentloaded" });
+    } catch {
+      /* keep the current page for the verdict */
+    }
+  }
+
   const loggedIn = !(await needsLogin());
   return {
     loggedIn,
@@ -655,10 +676,11 @@ export async function openTargetLogin(opts: {
     message: loggedIn
       ? "Target-site session is active and persists in the recorder's profile. " +
         "probe_selectors and record_and_seed will reuse it automatically — no credentials needed."
-      : "Not signed in yet. Ask the user to sign in to the target site in the Chrome window " +
-        "that just opened (it stays open and is safe to type into — re-checks won't reload it). " +
-        "WAIT for the user to say they've signed in, then call target_login ONCE to confirm — " +
-        "don't poll repeatedly while they type.",
+      : "Not signed in yet. The sign-in must happen in the Chrome window the RECORDER opened — " +
+        "a plain window with a 'Chrome is being controlled by automated test software' banner. " +
+        "Signing in to the user's regular browser does NOT carry over. The window stays open " +
+        "and is safe to type into (re-checks won't reload it). WAIT for the user to say " +
+        "they've signed in, then call target_login ONCE to confirm — don't poll while they type.",
   };
 }
 

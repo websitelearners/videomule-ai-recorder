@@ -102,7 +102,7 @@ refine, and then VideoMule adds the voiceover and renders the final video.
 | Tool | What it does |
 |---|---|
 | `login` | Open VideoMule so you sign in once; the session persists. **Call this first.** |
-| `target_login` | For a gated demo site: opens it in a browser window so **you** sign in once, yourself. The session persists and later probes/recordings reuse it — no passwords in chat, ever. |
+| `target_login` | Sign into a gated demo site **once**. Give your assistant the login and the recorder types it locally (used once, never stored) — or sign in yourself in the window it opens. The session persists and later probes/recordings reuse it automatically. |
 | `author_storyboard` | Shape the demo before recording — the on-screen actions and the narration — so the recording actually demonstrates the product. |
 | `probe_selectors` | Reveal the clickable/typeable elements that only appear after interacting with a gated, multi-step app (read-only). |
 | `record_and_seed` | Record a web flow locally and seed an editable VideoMule Script page. Returns the Script page URL. |
@@ -133,9 +133,10 @@ Set these as environment variables (the plugin install dialog can collect them t
 - **No stored secrets.** Authentication is your VideoMule browser session; this tool holds no
   API tokens and no cloud credentials. The video upload uses VideoMule's own session-guarded
   presigned-upload route, so AWS credentials live only on VideoMule's server.
-- **Demo-site sign-in stays yours.** For a gated site, `target_login` opens a browser window
-  and *you* sign in — the tool keeps the browser session, never the password, and your AI
-  assistant never sees or types credentials.
+- **Demo-site sign-in stays local.** For a gated site, `target_login` signs in once — with a
+  login you provide (typed locally by the recorder, used once, never stored) or by you in the
+  window it opens. Either way only the browser session is kept; no password is ever written
+  to disk.
 - **Open source.** MIT-licensed — read exactly what it does.
 
 ---

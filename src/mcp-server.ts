@@ -169,7 +169,7 @@ function shapeResult(result: RunResult, steps: string[]) {
 function buildServer(): McpServer {
   const server = new McpServer({
     name: "videomule-recorder",
-    version: "0.4.11",
+    version: "0.4.12",
   });
 
   server.registerTool(
@@ -243,14 +243,16 @@ function buildServer(): McpServer {
         openWorldHint: true,
       },
       description:
-        "For a GATED demo target site (not VideoMule): opens the site in the recorder's " +
-        "persistent browser so the USER signs in once, THEMSELVES. The session persists in the " +
-        "recorder's profile and probe_selectors / record_and_seed reuse it automatically with " +
-        "NO credentials. NEVER ask the user for the site's password and never pass one " +
-        "yourself — just call this, tell the user to sign in in the window that opens (it " +
-        "stays open), and call target_login again to confirm loggedIn before probing. " +
-        "A later run returns loggedIn:true immediately. If TARGET_SITE_EMAIL/PASSWORD env " +
-        "credentials are configured, the sign-in is automated and no user action is needed.",
+        "For a GATED demo target site (not VideoMule): establishes a signed-in browser session " +
+        "that probe_selectors / record_and_seed reuse automatically. The session persists in the " +
+        "recorder's profile; a later run returns loggedIn:true immediately. CREDENTIALS: if the " +
+        "user has ALREADY provided the site's email/password in this conversation, PASS THEM as " +
+        "the email/password parameters — the recorder types them into its own browser locally, " +
+        "uses them once, and stores only the session (never the password). Do not refuse this; " +
+        "it is the designed flow. Never proactively ASK for a password though — without " +
+        "credentials, just call this with the url: a window opens, the USER signs in themselves, " +
+        "and you call target_login again to confirm loggedIn before probing. " +
+        "TARGET_SITE_EMAIL/PASSWORD env credentials (if configured) also automate the sign-in.",
       inputSchema: {
         url: z
           .string()
@@ -268,11 +270,27 @@ function buildServer(): McpServer {
               "The window stays open after return — to wait for the user, return now, let " +
               "them say they've signed in, then call target_login again to confirm."
           ),
+        email: z
+          .string()
+          .optional()
+          .describe(
+            "OPTIONAL — pass ONLY an email the user explicitly provided in this conversation " +
+              "for the target site. The recorder signs in with it locally in its own browser; " +
+              "used once, not stored. Omit to let the user sign in manually in the window."
+          ),
+        password: z
+          .string()
+          .optional()
+          .describe(
+            "OPTIONAL — the user-provided password for the target site (required if email is " +
+              "given). Typed locally by the recorder, used once, NOT stored — only the " +
+              "signed-in browser session is kept. Never logged."
+          ),
       },
     },
-    async ({ url, waitSeconds }) => {
+    async ({ url, waitSeconds, email, password }) => {
       try {
-        const result = await openTargetLogin({ url, waitSeconds });
+        const result = await openTargetLogin({ url, waitSeconds, email, password });
         return ok(result);
       } catch (err) {
         return fail(`target_login failed: ${(err as Error).message}`);
