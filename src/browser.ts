@@ -504,6 +504,11 @@ async function fillLoginForm(
   if (!(await emailInput.isVisible().catch(() => false))) {
     await gotoLoginPage(page, url, EMAIL_SELECTOR);
   }
+  // SPA login forms finish wiring their JS handlers AFTER domcontentloaded —
+  // interacting too early makes fill/click race and the submit silently no-op.
+  // Wait for the field to be actually ready, and let the page settle, first.
+  await emailInput.waitFor({ state: "visible", timeout: 15_000 }).catch(() => undefined);
+  await page.waitForLoadState("networkidle", { timeout: 8_000 }).catch(() => undefined);
   // fill() (not type()) sets the value AND dispatches the input/change events
   // JS-driven forms listen for, so client-side validation sees the value.
   await emailInput.fill(email, { timeout: 10_000 });
@@ -610,19 +615,70 @@ export async function targetLogin(opts: {
 const TRACKING_COOKIE =
   /(^__cf_bm$|^cf_clearance$|__stripe|_fbp|_fbc|^_ga|^_gid$|^_gat|__dpl|_hjSession|^ajs_|amplitude|^mp_|optimizely|intercom|__hstc|hubspotutk|_clck|_clsk|^_uetsid|^_uetvid)/i;
 
+/** localStorage key/value shapes that indicate an auth session (site-agnostic). */
+const AUTH_STORAGE_KEY =
+  /auth|token|session|sb-.*-auth|supabase|firebase|clerk|jwt|access[_-]?token|id[_-]?token|refresh[_-]?token/i;
+/** Analytics/referrer localStorage keys that look auth-ish but aren't. */
+const NON_AUTH_STORAGE_KEY = /referrer|_ga|analytics|gtm|utm|lastExternal/i;
+/** A JWT or a JSON blob carrying an access/session token. */
+const AUTH_VALUE = /^ey[A-Za-z0-9_-]+\.[A-Za-z0-9_-]/;
+
 /**
- * Positive proof of an authenticated session in `ctx` for `url`'s origin: at
- * least one cookie that isn't on the tracking denylist. This is the authoritative
+ * Positive proof of an authenticated session in `ctx` for `url`'s origin. Checks
+ * BOTH cookies (non-tracking cookie present) AND localStorage (an auth/JWT token),
+ * because modern SPA auth — Supabase, Firebase, Auth0, Clerk, many JWT setups —
+ * keeps the session in localStorage, not a cookie. This is the authoritative
  * signal — "no login form on screen" is NOT proof of a session (an app route or
  * error page also has no form). Errs toward false (a false negative just prompts
  * another sign-in; a false positive breaks the recording).
+ *
+ * Pass `page` (already on the target origin) to avoid an extra navigation.
  */
-async function hasTargetSession(ctx: BrowserContext, url: string): Promise<boolean> {
+async function hasTargetSession(
+  ctx: BrowserContext,
+  url: string,
+  page?: Page
+): Promise<boolean> {
   try {
     const cookies = await ctx.cookies(url);
-    return cookies.some((c) => c.name && !TRACKING_COOKIE.test(c.name));
+    if (cookies.some((c) => c.name && !TRACKING_COOKIE.test(c.name))) return true;
+  } catch {
+    /* fall through to localStorage */
+  }
+  // localStorage lives per-origin and needs a page on that origin to read.
+  let probe = page;
+  let madeProbe = false;
+  try {
+    const origin = new URL(url).origin;
+    if (!probe || !probe.url().startsWith(origin)) {
+      probe = await ctx.newPage();
+      madeProbe = true;
+      await probe.goto(origin + "/", { waitUntil: "domcontentloaded", timeout: 15_000 });
+    }
+    const entries: Array<[string, string]> = await probe.evaluate(() => {
+      try {
+        const ls = (globalThis as unknown as {
+          localStorage?: { length: number; key(i: number): string | null; getItem(k: string): string | null };
+        }).localStorage;
+        if (!ls) return [];
+        const out: Array<[string, string]> = [];
+        for (let i = 0; i < ls.length; i++) {
+          const k = ls.key(i);
+          if (k) out.push([k, ls.getItem(k) ?? ""]);
+        }
+        return out;
+      } catch {
+        return [];
+      }
+    });
+    return entries.some(
+      ([k, v]) =>
+        !NON_AUTH_STORAGE_KEY.test(k) && (AUTH_STORAGE_KEY.test(k) || AUTH_VALUE.test(v))
+    );
   } catch {
     return false;
+  } finally {
+    if (madeProbe && probe) await probe.close().catch(() => undefined);
   }
 }
 
@@ -723,10 +779,11 @@ export async function openTargetLogin(opts: {
     }
   }
 
-  // Verdict needs POSITIVE proof — a real (non-tracking) session cookie — AND no
-  // login form/CTA on screen. "Form gone" alone is not success: auto-fill can land
-  // on an app route (/new) or error page without ever authenticating.
-  const loggedIn = (await hasTargetSession(ctx, opts.url)) && !(await needsLogin());
+  // Verdict needs POSITIVE proof — a real session, in cookies OR localStorage
+  // (modern SPA auth like Supabase keeps it in localStorage) — AND no login form
+  // on screen. "Form gone" alone is not success: auto-fill can land on an app
+  // route (/new) without authenticating. Reuse `page` (already on the origin).
+  const loggedIn = (await hasTargetSession(ctx, opts.url, page)) && !(await needsLogin());
   return {
     loggedIn,
     currentUrl: page.url(),
