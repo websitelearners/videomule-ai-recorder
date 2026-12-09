@@ -8,3 +8,7 @@ dist/
 *.mcpb
 # aidemo working dirs produced during a bridge run
 demos/
+# internal work notes — never part of the public repo
+DEV_TESTING.md
+AIDEMO_AUTOINSTALL_CHANGES.md
+INTEGRATE_PAGE_CHANGES.md
