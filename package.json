@@ -1,6 +1,6 @@
 {
   "name": "@videomule/recorder",
-  "version": "0.4.7",
+  "version": "0.4.8",
   "description": "Record a web flow with aidemo, then seed a VideoMule project's editable Script page from the recording. aidemo is used as-is (its CLI/MCP); VideoMule owns voiceover + render.",
   "type": "module",
   "author": "VideoMule",

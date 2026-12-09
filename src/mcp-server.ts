@@ -167,7 +167,7 @@ function shapeResult(result: RunResult, steps: string[]) {
 function buildServer(): McpServer {
   const server = new McpServer({
     name: "videomule-recorder",
-    version: "0.4.7",
+    version: "0.4.8",
   });
 
   server.registerTool(
@@ -202,11 +202,21 @@ function buildServer(): McpServer {
           .max(600)
           .optional()
           .describe("Seconds to hold the window open for manual login (default 0)."),
+        dashboardUrl: z
+          .string()
+          .url()
+          .optional()
+          .describe(
+            "Override the VideoMule dashboard URL for this call (e.g. a dev/preview deploy). " +
+              "Defaults to VIDEOMULE_DASHBOARD_URL or production. Pass the SAME value to " +
+              "record_and_seed / seed_only so the whole run targets one deploy."
+          ),
       },
     },
-    async ({ email, password, waitSeconds }) => {
+    async ({ email, password, waitSeconds, dashboardUrl }) => {
       try {
         const config = loadConfig();
+        if (dashboardUrl) config.videomuleBaseUrl = dashboardUrl;
         const result = await ensureLoggedIn(config.videomuleBaseUrl, {
           email,
           password,
@@ -492,12 +502,22 @@ function buildServer(): McpServer {
             "Escape hatch: seed even with unfilled <placeholder> narration. Off by default. Only " +
               "for intentional smoke tests — a real Script page should never ship placeholders."
           ),
+        dashboardUrl: z
+          .string()
+          .url()
+          .optional()
+          .describe(
+            "Override the VideoMule dashboard URL for this call (e.g. a dev/preview deploy). " +
+              "Defaults to VIDEOMULE_DASHBOARD_URL or production. Use the SAME value you " +
+              "passed to login so the upload + seed hit the deploy you signed into."
+          ),
       },
     },
-    async ({ url, name, headed, force, targetEmail, targetPassword, authoredNarration, allowPlaceholder }) => {
+    async ({ url, name, headed, force, targetEmail, targetPassword, authoredNarration, allowPlaceholder, dashboardUrl }) => {
       const steps: string[] = [];
       try {
         const config = loadConfig();
+        if (dashboardUrl) config.videomuleBaseUrl = dashboardUrl;
         const result = await runPipeline(config, {
           url,
           name,
@@ -541,12 +561,22 @@ function buildServer(): McpServer {
           .string()
           .min(1)
           .describe("The existing demo name (demos/<name>/ must already contain a recording)."),
+        dashboardUrl: z
+          .string()
+          .url()
+          .optional()
+          .describe(
+            "Override the VideoMule dashboard URL for this call (e.g. a dev/preview deploy). " +
+              "Defaults to VIDEOMULE_DASHBOARD_URL or production. Use the SAME value you " +
+              "passed to login so the upload + seed hit the deploy you signed into."
+          ),
       },
     },
-    async ({ name }) => {
+    async ({ name, dashboardUrl }) => {
       const steps: string[] = [];
       try {
         const config = loadConfig();
+        if (dashboardUrl) config.videomuleBaseUrl = dashboardUrl;
         const result = await runPipeline(config, {
           name,
           skipRecord: true,
