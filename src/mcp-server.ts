@@ -169,7 +169,7 @@ function shapeResult(result: RunResult, steps: string[]) {
 function buildServer(): McpServer {
   const server = new McpServer({
     name: "videomule-recorder",
-    version: "0.4.10",
+    version: "0.4.11",
   });
 
   server.registerTool(
@@ -260,11 +260,13 @@ function buildServer(): McpServer {
           .number()
           .int()
           .min(0)
-          .max(600)
+          .max(60)
           .optional()
           .describe(
-            "Seconds to poll for the manual sign-in to complete before returning (default 0 — " +
-              "return immediately; the window stays open and a later call re-checks)."
+            "Seconds to poll for the sign-in before returning (default 0 — return " +
+              "immediately). Keep it SHORT: long blocking waits get killed by the client. " +
+              "The window stays open after return — to wait for the user, return now, let " +
+              "them say they've signed in, then call target_login again to confirm."
           ),
       },
     },

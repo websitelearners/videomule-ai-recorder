@@ -452,12 +452,7 @@ async function gotoLoginPage(
   const emailInput = page.locator(emailSelector).first();
 
   // 1) A visible sign-in / log-in link on the current page.
-  const link = page
-    .locator(
-      'a:has-text("Sign in"), a:has-text("Sign In"), a:has-text("Log in"), ' +
-        'a:has-text("Login"), button:has-text("Sign in"), button:has-text("Log in")'
-    )
-    .first();
+  const link = page.locator(SIGNIN_LINK_SELECTOR).first();
   if (await link.isVisible().catch(() => false)) {
     await Promise.all([
       page.waitForLoadState("domcontentloaded").catch(() => undefined),
@@ -478,6 +473,11 @@ async function gotoLoginPage(
     if (await emailInput.isVisible().catch(() => false)) return;
   }
 }
+
+/** Generic selectors for a visible "Sign in"/"Log in" call-to-action. */
+const SIGNIN_LINK_SELECTOR =
+  'a:has-text("Sign in"), a:has-text("Sign In"), a:has-text("Log in"), ' +
+  'a:has-text("Login"), button:has-text("Sign in"), button:has-text("Log in")';
 
 /** Generic selectors for the email/username field of a login form. */
 const EMAIL_SELECTOR =
@@ -586,9 +586,9 @@ export async function openTargetLogin(opts: {
   const ctx = await getTargetContext();
   const existing = ctx.pages()[0];
   const page = existing && !existing.isClosed() ? existing : await ctx.newPage();
-  await page.goto(opts.url, { waitUntil: "domcontentloaded" });
+  await page.bringToFront().catch(() => undefined);
 
-  const needsLogin = async (): Promise<boolean> => {
+  const loginFormVisible = async (): Promise<boolean> => {
     const emailVisible = await page
       .locator(EMAIL_SELECTOR)
       .first()
@@ -599,8 +599,34 @@ export async function openTargetLogin(opts: {
       .first()
       .isVisible()
       .catch(() => false);
-    return emailVisible || pwVisible || AUTH_ROUTE.test(page.url());
+    return emailVisible || pwVisible;
   };
+
+  // A page with a visible "Sign in" CTA is NOT signed in even without a login
+  // form — this catches public marketing homepages that would otherwise read
+  // as "already signed in".
+  const needsLogin = async (): Promise<boolean> => {
+    if (await loginFormVisible()) return true;
+    if (AUTH_ROUTE.test(page.url())) return true;
+    return page
+      .locator(SIGNIN_LINK_SELECTOR)
+      .first()
+      .isVisible()
+      .catch(() => false);
+  };
+
+  // Navigate ONLY when it can't interrupt the user: a fresh/foreign page, or a
+  // same-origin page with no login form on screen. If a login form is visible,
+  // the user may be mid-sign-in — never reload over their typing.
+  let sameOrigin = false;
+  try {
+    sameOrigin = new URL(page.url()).origin === new URL(opts.url).origin;
+  } catch {
+    sameOrigin = false;
+  }
+  if (!sameOrigin || !(await loginFormVisible())) {
+    await page.goto(opts.url, { waitUntil: "domcontentloaded" });
+  }
 
   // Optional automation: stored env credentials fill the form so even the
   // one-time sign-in needs no typing. Failure falls through to manual.
@@ -614,8 +640,10 @@ export async function openTargetLogin(opts: {
     }
   }
 
-  // Poll briefly (if asked) for a manual sign-in to complete.
-  const deadline = Date.now() + (opts.waitSeconds ?? 0) * 1000;
+  // Poll briefly (if asked) for a manual sign-in to complete. Clamped: long
+  // blocking waits get killed by MCP clients — return and re-check instead.
+  const waitMs = Math.min(60, opts.waitSeconds ?? 0) * 1000;
+  const deadline = Date.now() + waitMs;
   while (Date.now() < deadline && (await needsLogin())) {
     await page.waitForTimeout(2000);
   }
@@ -628,7 +656,9 @@ export async function openTargetLogin(opts: {
       ? "Target-site session is active and persists in the recorder's profile. " +
         "probe_selectors and record_and_seed will reuse it automatically — no credentials needed."
       : "Not signed in yet. Ask the user to sign in to the target site in the Chrome window " +
-        "that just opened (it stays open). Then call target_login again to confirm.",
+        "that just opened (it stays open and is safe to type into — re-checks won't reload it). " +
+        "WAIT for the user to say they've signed in, then call target_login ONCE to confirm — " +
+        "don't poll repeatedly while they type.",
   };
 }
 
