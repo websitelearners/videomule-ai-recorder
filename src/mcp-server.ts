@@ -169,7 +169,7 @@ function shapeResult(result: RunResult, steps: string[]) {
 function buildServer(): McpServer {
   const server = new McpServer({
     name: "videomule-recorder",
-    version: "0.4.12",
+    version: "0.4.13",
   });
 
   server.registerTool(

@@ -522,6 +522,23 @@ async function fillLoginForm(
     passwordInput.press("Enter"),
   ]);
   await page.waitForTimeout(1500);
+
+  // Did the submit actually take us off the login? If a login form or an
+  // auth-route URL is still here, the sign-in did NOT succeed (wrong creds, a
+  // multi-step/SSO form, or a captcha). Throw so the caller degrades to manual
+  // instead of reporting a false success.
+  const emailStillThere = await page
+    .locator(EMAIL_SELECTOR)
+    .first()
+    .isVisible()
+    .catch(() => false);
+  const pwStillThere = await passwordInput.isVisible().catch(() => false);
+  if (emailStillThere || pwStillThere || AUTH_ROUTE.test(page.url())) {
+    throw new Error(
+      "automated sign-in did not complete — the login form is still showing " +
+        "(likely multi-step, SSO, a captcha, or rejected credentials)"
+    );
+  }
 }
 
 export async function targetLogin(opts: {
@@ -569,6 +586,30 @@ export async function targetLogin(opts: {
       loggedIn: false,
       message: `target login failed: ${(err as Error).message}`,
     };
+  }
+}
+
+/**
+ * Cookie names that are analytics / CDN / consent noise, NOT an auth session —
+ * matched as a case-insensitive substring. Site-agnostic: anything NOT matching
+ * (a session/auth/JWT cookie) is treated as a real signed-in session.
+ */
+const TRACKING_COOKIE =
+  /(^__cf_bm$|^cf_clearance$|__stripe|_fbp|_fbc|^_ga|^_gid$|^_gat|__dpl|_hjSession|^ajs_|amplitude|^mp_|optimizely|intercom|__hstc|hubspotutk|_clck|_clsk|^_uetsid|^_uetvid)/i;
+
+/**
+ * Positive proof of an authenticated session in `ctx` for `url`'s origin: at
+ * least one cookie that isn't on the tracking denylist. This is the authoritative
+ * signal — "no login form on screen" is NOT proof of a session (an app route or
+ * error page also has no form). Errs toward false (a false negative just prompts
+ * another sign-in; a false positive breaks the recording).
+ */
+async function hasTargetSession(ctx: BrowserContext, url: string): Promise<boolean> {
+  try {
+    const cookies = await ctx.cookies(url);
+    return cookies.some((c) => c.name && !TRACKING_COOKIE.test(c.name));
+  } catch {
+    return false;
   }
 }
 
@@ -669,7 +710,10 @@ export async function openTargetLogin(opts: {
     }
   }
 
-  const loggedIn = !(await needsLogin());
+  // Verdict needs POSITIVE proof — a real (non-tracking) session cookie — AND no
+  // login form/CTA on screen. "Form gone" alone is not success: auto-fill can land
+  // on an app route (/new) or error page without ever authenticating.
+  const loggedIn = (await hasTargetSession(ctx, opts.url)) && !(await needsLogin());
   return {
     loggedIn,
     currentUrl: page.url(),
@@ -678,9 +722,11 @@ export async function openTargetLogin(opts: {
         "probe_selectors and record_and_seed will reuse it automatically — no credentials needed."
       : "Not signed in yet. The sign-in must happen in the Chrome window the RECORDER opened — " +
         "a plain window with a 'Chrome is being controlled by automated test software' banner. " +
-        "Signing in to the user's regular browser does NOT carry over. The window stays open " +
-        "and is safe to type into (re-checks won't reload it). WAIT for the user to say " +
-        "they've signed in, then call target_login ONCE to confirm — don't poll while they type.",
+        "Signing in to the user's regular browser does NOT carry over. If you gave me the site " +
+        "login and it still shows signed-out, the site's sign-in is likely multi-step, Google/SSO, " +
+        "or needs a code — just have the user sign in themselves in that window. It stays open and " +
+        "is safe to type into (re-checks won't reload it). WAIT for the user to say they've signed " +
+        "in, then call target_login ONCE to confirm — don't poll while they type.",
   };
 }
 
@@ -690,15 +736,25 @@ export async function openTargetLogin(opts: {
  * otherwise, if the profile exists on disk, launches it headless just long
  * enough to export. Returns false when no target session has ever been created.
  */
-export async function exportTargetState(statePath: string): Promise<boolean> {
+export async function exportTargetState(statePath: string, targetUrl?: string): Promise<boolean> {
+  const warnIfAnon = async (ctx: BrowserContext) => {
+    if (targetUrl && !(await hasTargetSession(ctx, targetUrl))) {
+      log(
+        "target profile has no signed-in session for this site (only tracking cookies) — " +
+          "the recording will run as an anonymous visitor. Run target_login first."
+      );
+    }
+  };
   if (targetContextPromise) {
     const ctx = await targetContextPromise;
+    await warnIfAnon(ctx);
     await ctx.storageState({ path: statePath });
     return true;
   }
   if (!existsSync(TARGET_USER_DATA_DIR)) return false;
   const ctx = await launchProfileContext(TARGET_USER_DATA_DIR, { headless: true });
   try {
+    await warnIfAnon(ctx);
     await ctx.storageState({ path: statePath });
   } finally {
     await ctx.close().catch(() => undefined);
@@ -770,7 +826,7 @@ export async function probePageSelectors(opts: {
       // No creds — reuse the session the user established via target_login.
       const tmp = `${process.env.TMPDIR ?? "/tmp"}/vm-probe-storage-${Date.now()}.json`;
       try {
-        if (await exportTargetState(tmp)) storageState = tmp;
+        if (await exportTargetState(tmp, opts.url)) storageState = tmp;
       } catch (err) {
         notes.push(`saved target session unavailable: ${(err as Error).message}`);
       }

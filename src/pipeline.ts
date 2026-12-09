@@ -163,7 +163,7 @@ export async function runPipeline(
       // (one-time manual sign-in persisted in the recorder's target profile).
       const saved = join(paths.demoDir, "target-storage-state.json");
       try {
-        if (await exportTargetState(saved)) {
+        if (await exportTargetState(saved, opts.url)) {
           storageState = saved;
           log("  → seeding saved target-site session (from target_login)");
         }
