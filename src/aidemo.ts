@@ -13,9 +13,10 @@
 
 import { spawn } from "node:child_process";
 import { join } from "node:path";
-import { access, readFile, writeFile } from "node:fs/promises";
+import { access, readFile, writeFile, mkdir } from "node:fs/promises";
 import { constants as FS } from "node:fs";
 import { deriveStepTitle } from "./mapper.js";
+import { AIDEMO_PACKAGE } from "./config.js";
 
 export interface DemoPaths {
   demoDir: string;
@@ -97,30 +98,85 @@ function onPath(bin: string): Promise<boolean> {
 }
 
 /**
- * Check the local prerequisites a recording needs and throw ONE clear, actionable
- * message if anything is missing — so a non-technical user sees "install X", not an
- * aidemo stack trace. Prereqs: an aidemo checkout at aidemoDir, and ffmpeg/ffprobe on
- * PATH. (Chrome is resolved by aidemo/Playwright at launch; its absence surfaces as a
- * launch error we can't pre-detect cleanly here.)
+ * Install the pinned aidemo into a cache dir with a local package.json, so we get a
+ * stable `<dir>/node_modules/@tandryukha/aidemo/bin/aidemo.mjs`. Idempotent-ish:
+ * callers check fileExists first.
  */
-export async function preflight(aidemoDir: string): Promise<void> {
-  const problems: string[] = [];
-  if (!(await fileExists(join(aidemoDir, "bin", "aidemo.mjs")))) {
-    problems.push(
-      `aidemo not found at ${aidemoDir} (set AIDEMO_DIR to your aidemo checkout, ` +
-        `or install it: npx -y github:tandryukha/aidemo).`
+async function installAidemo(cacheDir: string, onStep?: (m: string) => void): Promise<void> {
+  onStep?.(`Installing aidemo (${AIDEMO_PACKAGE}) — first run only, ~1 min`);
+  await mkdir(cacheDir, { recursive: true });
+  // minimal package.json so `npm i` lands under cacheDir/node_modules
+  const pkgPath = join(cacheDir, "package.json");
+  if (!(await fileExists(pkgPath))) {
+    await writeFile(
+      pkgPath,
+      JSON.stringify({ name: "videomule-aidemo-cache", private: true }) + "\n"
     );
   }
+  await new Promise<void>((resolve, reject) => {
+    const child = spawn(
+      "npm",
+      ["install", AIDEMO_PACKAGE, "--no-audit", "--no-fund", "--loglevel=error"],
+      { cwd: cacheDir, stdio: ["ignore", "inherit", "inherit"], env: process.env }
+    );
+    child.on("error", reject);
+    child.on("exit", (code) =>
+      code === 0 ? resolve() : reject(new Error(`aidemo install failed (npm exit ${code})`))
+    );
+  });
+}
+
+/**
+ * Resolve a usable aidemo checkout, auto-installing the pinned version into the
+ * managed cache when needed. Returns the directory that contains bin/aidemo.mjs
+ * (which is what the rest of aidemo.ts shells out to).
+ *
+ * - If `preferredDir/bin/aidemo.mjs` exists → use it as-is (honors an explicit AIDEMO_DIR).
+ * - Else, install into the cache and return the installed package's dir.
+ */
+export async function ensureAidemo(
+  preferredDir: string,
+  onStep?: (m: string) => void
+): Promise<string> {
+  // 1. A ready checkout at the preferred dir (explicit AIDEMO_DIR or a prior cache).
+  if (await fileExists(join(preferredDir, "bin", "aidemo.mjs"))) return preferredDir;
+
+  // 2. The npm layout inside the cache: cache/node_modules/@tandryukha/aidemo/bin/aidemo.mjs
+  const installedDir = join(preferredDir, "node_modules", "@tandryukha", "aidemo");
+  if (await fileExists(join(installedDir, "bin", "aidemo.mjs"))) return installedDir;
+
+  // 3. Install, then resolve.
+  await installAidemo(preferredDir, onStep);
+  if (await fileExists(join(installedDir, "bin", "aidemo.mjs"))) return installedDir;
+
+  throw new Error(
+    `aidemo install completed but ${join(installedDir, "bin", "aidemo.mjs")} is missing. ` +
+      `Set AIDEMO_DIR to a manual aidemo checkout as a fallback.`
+  );
+}
+
+/**
+ * Ensure the local prerequisites a recording needs, auto-installing aidemo when
+ * missing. Throws ONE clear message for the things we CAN'T auto-install
+ * (ffmpeg/ffprobe). Returns the RESOLVED aidemo dir (bin/aidemo.mjs lives there) —
+ * callers must use the returned dir for the rest of the run.
+ */
+export async function preflight(
+  aidemoDir: string,
+  onStep?: (m: string) => void
+): Promise<string> {
+  // ffmpeg/ffprobe are system tools we cannot install for the user — check first.
   const [ff, fp] = await Promise.all([onPath("ffmpeg"), onPath("ffprobe")]);
   if (!ff || !fp) {
-    problems.push(
-      "ffmpeg/ffprobe not on PATH (install ffmpeg — e.g. `brew install ffmpeg` on macOS)."
+    throw new Error(
+      "Can't record — ffmpeg/ffprobe not on PATH (install ffmpeg, e.g. `brew install ffmpeg` on macOS)."
     );
   }
-  if (problems.length) {
-    throw new Error(
-      "Can't record — missing local prerequisites:\n  - " + problems.join("\n  - ")
-    );
+  // aidemo: resolve or auto-install into the managed cache.
+  try {
+    return await ensureAidemo(aidemoDir, onStep);
+  } catch (err) {
+    throw new Error(`Can't record — aidemo unavailable: ${(err as Error).message}`);
   }
 }
 

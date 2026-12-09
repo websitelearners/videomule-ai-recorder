@@ -23,6 +23,7 @@ import {
   record,
   demoPaths,
   preflight,
+  ensureAidemo,
   placeholderScenes,
   validateStoryboard,
   type DemoPaths,
@@ -90,15 +91,17 @@ export async function runPipeline(
 
   let paths: DemoPaths;
   if (opts.skipRecord) {
-    paths = demoPaths(config.aidemoDir, opts.name);
+    // Resolve the existing aidemo cache so demo paths match where it was recorded.
+    const aidemoDir = await ensureAidemo(config.aidemoDir, opts.onStep);
+    paths = demoPaths(aidemoDir, opts.name);
     log(`reusing existing recording at ${paths.demoDir}`);
   } else {
-    // Fail fast with a friendly message if Chrome/ffmpeg/aidemo aren't set up,
-    // rather than a confusing crash mid-record.
-    await preflight(config.aidemoDir);
+    // Fail fast with a friendly message if ffmpeg isn't set up, and auto-install
+    // aidemo into the managed cache if missing — then use the RESOLVED dir below.
+    const aidemoDir = await preflight(config.aidemoDir, opts.onStep);
 
     log(`[1/5] Authoring storyboard from ${opts.url}`);
-    paths = await authorFromUrl(config.aidemoDir, opts.name, opts.url!, {
+    paths = await authorFromUrl(aidemoDir, opts.name, opts.url!, {
       force: opts.force,
       headed: opts.headed,
     });
@@ -107,7 +110,7 @@ export async function runPipeline(
     // Validate the storyboard (schema, no browser — cheap) before the long
     // record, so authored actions with a bad selector/shape fail fast here
     // instead of mid-take. Fatal: a broken storyboard can't be recorded.
-    const validation = await validateStoryboard(paths, config.aidemoDir);
+    const validation = await validateStoryboard(paths, aidemoDir);
     if (!validation.ok) {
       throw new Error(
         "Storyboard is invalid — fix it before recording:\n  - " +
@@ -160,7 +163,7 @@ export async function runPipeline(
     log("[2/5] Recording the flow in Chrome");
     // record() enforces the baked cursor (strips any storyboard `cursor` block)
     // so the webm shows the pointer + clicks; it returns true when it stripped.
-    const stripped = await record(paths, config.aidemoDir, {
+    const stripped = await record(paths, aidemoDir, {
       headless: !opts.headed,
       storageState,
     });

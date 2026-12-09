@@ -64,10 +64,11 @@ The recorder runs locally, so your machine needs:
 - **Node.js 20+**
 - **Google Chrome**
 - **ffmpeg** and **ffprobe** on your `PATH` (e.g. `brew install ffmpeg` on macOS)
-- An **[aidemo](https://github.com/tandryukha/aidemo) checkout** — set `AIDEMO_DIR` to its
-  path (defaults to `~/aidemo`). aidemo does the browser driving + recording; this tool wraps
-  it and adds the VideoMule upload + seed.
 - A **VideoMule account** (you sign in once, in the browser the tool opens).
+
+> The browser-driving engine ([aidemo](https://github.com/tandryukha/aidemo)) is fetched
+> automatically on first run — you don't need to install it. (Advanced: set `AIDEMO_DIR` to
+> use your own checkout instead.)
 
 ---
 
@@ -118,7 +119,7 @@ Set these as environment variables (the plugin install dialog can collect them t
 | Variable | Default | Purpose |
 |---|---|---|
 | `VIDEOMULE_DASHBOARD_URL` | `https://app.videomule.ai` | Your VideoMule dashboard. |
-| `AIDEMO_DIR` | `~/aidemo` | Path to your aidemo checkout. |
+| `AIDEMO_DIR` | *(auto)* | Optional — path to your own aidemo checkout. Unset means the recorder auto-installs a pinned aidemo into `~/.videomule-recorder/aidemo` on first run. |
 | `VIDEOMULE_ORG_SLUG` | *(auto)* | Optional — force a specific org if you belong to several. Normally detected from your login. |
 | `VIDEOMULE_LOGIN_EMAIL` / `VIDEOMULE_LOGIN_PASSWORD` | *(unset)* | Optional — automate the one-time sign-in. Otherwise a browser opens for you to log in. |
 

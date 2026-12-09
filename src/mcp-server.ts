@@ -36,6 +36,7 @@ import {
 import {
   demoPaths,
   authorFromUrl,
+  ensureAidemo,
   readStoryboardView,
   writeNarration,
   writeStoryboard,
@@ -166,7 +167,7 @@ function shapeResult(result: RunResult, steps: string[]) {
 function buildServer(): McpServer {
   const server = new McpServer({
     name: "videomule-recorder",
-    version: "0.4.6",
+    version: "0.4.7",
   });
 
   server.registerTool(
@@ -281,7 +282,9 @@ function buildServer(): McpServer {
     async ({ name, url, edits, narration, introSubtitle, force, headed }) => {
       try {
         const config = loadConfig();
-        let paths = demoPaths(config.aidemoDir, name);
+        // Authoring also shells out to aidemo — resolve/auto-install it once up front.
+        const aidemoDir = await ensureAidemo(config.aidemoDir);
+        let paths = demoPaths(aidemoDir, name);
 
         // WRITE mode: apply storyboard edits (or narration-only), then validate.
         if (edits || narration) {
@@ -290,7 +293,7 @@ function buildServer(): McpServer {
           } else if (narration) {
             await writeNarration(paths, narration, introSubtitle);
           }
-          const v = await validateStoryboard(paths, config.aidemoDir);
+          const v = await validateStoryboard(paths, aidemoDir);
           const view = await readStoryboardView(paths);
           const stillPlaceholder = view.scenes
             .filter((s) => /^\s*<.*>\s*$/.test(s.narration) || s.narration.trim() === "")
@@ -323,7 +326,7 @@ function buildServer(): McpServer {
           if (!url) {
             return fail("No storyboard yet for this name — pass `url` so I can scaffold it first (READ mode).");
           }
-          paths = await authorFromUrl(config.aidemoDir, name, url, { force, headed });
+          paths = await authorFromUrl(aidemoDir, name, url, { force, headed });
         }
         const view = await readStoryboardView(paths);
         return ok({

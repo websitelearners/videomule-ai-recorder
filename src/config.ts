@@ -5,7 +5,7 @@
  * there is no API token and no AWS/bucket config here. The video is uploaded through
  * the dashboard's own session-guarded presign route (s3.ts), which owns the bucket
  * and AWS credentials server-side. Config is just: where VideoMule is, an optional
- * org hint, and where aidemo lives.
+ * org hint, and where aidemo lives (auto-installed into a managed cache if unset).
  */
 
 export interface BridgeConfig {
@@ -46,12 +46,18 @@ function firstEnv(...names: string[]): string | undefined {
 import { homedir } from "node:os";
 import { join } from "node:path";
 
+/** Pinned, known-good aidemo. Bump deliberately after testing a newer release. */
+export const AIDEMO_PACKAGE = "@tandryukha/aidemo@0.20.6";
+
+/** Managed cache the recorder installs aidemo into when AIDEMO_DIR is unset/missing. */
+export const AIDEMO_CACHE_DIR = join(homedir(), ".videomule-recorder", "aidemo");
+
 export function loadConfig(): BridgeConfig {
   return {
-    // Where aidemo lives on this machine. Set AIDEMO_DIR to your aidemo checkout;
-    // defaults to ~/aidemo. (The preflight check returns a clear "install aidemo"
-    // message if it isn't there.)
-    aidemoDir: cleanEnv("AIDEMO_DIR") || join(homedir(), "aidemo"),
+    // Where aidemo lives on this machine. Set AIDEMO_DIR to use your own aidemo
+    // checkout; otherwise the recorder auto-installs a pinned aidemo into the
+    // managed cache (~/.videomule-recorder/aidemo) on first run.
+    aidemoDir: cleanEnv("AIDEMO_DIR") || AIDEMO_CACHE_DIR,
     // The VideoMule dashboard. Override per-install with VIDEOMULE_DASHBOARD_URL.
     videomuleBaseUrl:
       cleanEnv("VIDEOMULE_DASHBOARD_URL") || "https://app.videomule.ai",
