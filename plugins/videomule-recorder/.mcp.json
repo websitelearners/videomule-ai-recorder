@@ -5,7 +5,7 @@
       "args": ["-y", "@videomule/recorder@latest"],
       "env": {
         "MCP_TOOL_TIMEOUT": "1800000",
-        "VIDEOMULE_DASHBOARD_URL": "${VIDEOMULE_DASHBOARD_URL}"
+        "VIDEOMULE_DASHBOARD_URL": "https://videomule-dashboard-git-feat-bri-a31924-tests-projects-3a0a7627.vercel.app"
       }
     }
   }
