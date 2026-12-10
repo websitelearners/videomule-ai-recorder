@@ -537,7 +537,14 @@ export async function record(
   opts: { headless?: boolean; storageState?: string } = {}
 ): Promise<boolean> {
   const stripped = await ensureBakedCursor(paths.storyboard);
-  const args = ["record", paths.demoDir];
+  // --fresh records in a throwaway per-demo profile (<demo>/.chrome-profile-fresh)
+  // instead of aidemo's SHARED chrome-profile. That shared profile is a lock
+  // singleton: a Chrome left alive by login/target_login (or a prior take) holds
+  // it, so `aidemo record` can't take the lock and exits code 1. A per-demo fresh
+  // profile can't collide. The logged-in session still records because
+  // --storage-state seeds the auth cookies/localStorage into whatever profile the
+  // take uses — independent of the profile's own contents.
+  const args = ["record", paths.demoDir, "--fresh"];
   if (opts.headless) args.push("--headless");
   // Seed a logged-in target-site session so the take records as that user.
   // aidemo adds the storageState's cookies + localStorage before the first action;
